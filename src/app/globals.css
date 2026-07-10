@@ -1,0 +1,67 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================================
+   Design tokens — colour palette & typography drawn from Birmingham City
+   Council's live "Orbit" design system (birmingham.gov.uk), applied to this
+   app's own spec'd layout. Values are their actual declared hex codes.
+     Primary purple  #8b2388  (their default button + link colour, most used)
+     Deep brand      #7b1e79  (their header / site-search bar)
+     Accent gold     #ffc20e  (their focus rings + highlights)
+     Danger red      #e11b22  · muted #6e6e6e · body text #1a1a1a (near their #000)
+   Typeface: Montserrat (their declared font-family), loaded via next/font.
+   ============================================================================ */
+:root {
+  color-scheme: light;
+
+  --bg: 247 247 248;          /* #F7F7F8 — subtle off-white app bg   */
+  --surface: 255 255 255;     /* #FFFFFF — cards / panels lift off bg */
+  --border: 227 222 230;      /* hairline borders                   */
+  --muted: 110 110 110;       /* #6e6e6e — BCC secondary text        */
+  --fg: 26 26 26;             /* near-black body text (their #000)   */
+
+  /* Darkened, desaturated purple (was #8b2388, a bright magenta-purple). */
+  --brand: 74 29 138;         /* #4A1D8A — primary purple            */
+  --brand-fg: 255 255 255;
+  --brand-strong: 61 26 110;  /* #3D1A6E — deeper header purple      */
+  --brand-weak: 237 231 244;  /* #EDE7F4 — light purple wash          */
+
+  --accent: 255 194 14;       /* #ffc20e — gold highlight / focus     */
+  --accent-strong: 245 185 7; /* #f5b907                             */
+  --accent-fg: 26 26 26;      /* black text on gold (as BCC does)    */
+
+  --success: 46 125 50;
+  --success-weak: 236 246 235;
+  --warn: 146 94 0;
+  --warn-weak: 255 246 219;
+  --danger: 225 27 34;        /* #e11b22 — BCC red                    */
+  --danger-weak: 253 236 236;
+
+  --radius: 0.5rem;
+}
+
+body {
+  background: rgb(var(--bg));
+  color: rgb(var(--fg));
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  min-height: 100vh;
+}
+
+/* Gold focus ring — Birmingham's accessibility-driven focus treatment. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid rgb(var(--accent));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@layer utilities {
+  .text-muted {
+    color: rgb(var(--muted));
+  }
+}
