@@ -5,6 +5,7 @@ import { RoleShell } from "@/components/RoleShell";
 import { Card, Button, Alert, Badge, Field, PageHeader, SectionLabel, control } from "@/components/ui";
 import { WorkingDaysPicker } from "@/components/WorkingDaysPicker";
 import { formatDateKey } from "@/lib/format";
+import { daysBetween, londonDateKey } from "@/lib/time/london";
 import type { Employee } from "@/types/models";
 import { addEmployeeAdmin, changeRole, reassignManager, setLeaver } from "./actions";
 
@@ -26,7 +27,22 @@ export default async function AdminPage({
     .select("id, name, email, role, manager_id, employment_start_date, employment_end_date, active")
     .order("name");
   const employees = (data ?? []) as Employee[];
-  const managers = employees.filter((e) => e.role === "manager" || e.role === "admin");
+
+  // Leavers stay in the DB — and remain reachable via the SAR/timesheet exports
+  // below, which map over the full `employees` set — but drop off the active
+  // roster 28 days after their last day. Within that grace window a leaver can
+  // still be reactivated from the UI (setLeaver with an empty end date).
+  const LEAVER_GRACE_DAYS = 28;
+  const todayKey = londonDateKey(new Date());
+  const daysSinceLeaving = (e: Employee): number | null =>
+    e.employment_end_date ? daysBetween(e.employment_end_date, todayKey) : null;
+  const withinGrace = (e: Employee): boolean => {
+    const d = daysSinceLeaving(e);
+    return d === null || d <= LEAVER_GRACE_DAYS;
+  };
+
+  const roster = employees.filter(withinGrace);
+  const managers = roster.filter((e) => e.role === "manager" || e.role === "admin");
 
   return (
     <RoleShell employee={employee}>
@@ -46,7 +62,7 @@ export default async function AdminPage({
 
       {/* Company-wide employees */}
       <div className="mt-6">
-        <SectionLabel>All employees ({employees.length})</SectionLabel>
+        <SectionLabel>All employees ({roster.length})</SectionLabel>
         <Card className="mt-2 overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-hairline">
@@ -58,7 +74,7 @@ export default async function AdminPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-hairline">
-              {employees.map((e) => (
+              {roster.map((e) => (
                 <tr key={e.id} className="hover:bg-slate-50">
                   <td className={td}>
                     <div className="font-semibold">{e.name}</div>
@@ -89,7 +105,17 @@ export default async function AdminPage({
                   </td>
                   <td className={td}>
                     {e.employment_end_date ? (
-                      <Badge tone="danger">Left {formatDateKey(e.employment_end_date)}</Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge tone="danger">Left {formatDateKey(e.employment_end_date)}</Badge>
+                        {daysSinceLeaving(e)! <= LEAVER_GRACE_DAYS ? (
+                          // Omitting employment_end_date makes setLeaver clear it
+                          // (reactivate: sets active=true, audits employee_reactivated).
+                          <form action={setLeaver}>
+                            <input type="hidden" name="employee_id" value={e.id} />
+                            <Button type="submit" variant="secondary" size="sm">Reactivate</Button>
+                          </form>
+                        ) : null}
+                      </div>
                     ) : (
                       <form action={setLeaver} className="flex items-center gap-1">
                         <input type="hidden" name="employee_id" value={e.id} />
