@@ -1,4 +1,4 @@
-# Flexitime Tracker
+# CoreTime
 
 Clock in/out and flexi-balance tracking for one UK employer (pilot, ~25 staff).
 Next.js (App Router) + Supabase (Postgres + Auth), hosted on Vercel.

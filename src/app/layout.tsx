@@ -11,7 +11,7 @@ const montserrat = Montserrat({
 });
 
 export const metadata: Metadata = {
-  title: "Flexitime Tracker",
+  title: "CoreTime",
   description: "Clock in/out and flexi-balance tracking",
 };
 

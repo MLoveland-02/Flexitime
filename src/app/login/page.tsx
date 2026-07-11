@@ -23,9 +23,9 @@ export default async function LoginPage({
             aria-hidden
             className="grid h-11 w-11 place-items-center rounded bg-brand-strong text-lg font-bold text-white"
           >
-            F
+            C
           </span>
-          <h1 className="mt-3 text-xl font-semibold tracking-tight">Flexitime Tracker</h1>
+          <h1 className="mt-3 text-xl font-semibold tracking-tight">CoreTime</h1>
           <p className="mt-1 text-sm text-muted">Sign in to your account</p>
         </div>
 

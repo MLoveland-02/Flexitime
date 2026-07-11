@@ -1,8 +1,8 @@
 {
-  "name": "flexitime-tracker",
+  "name": "coretime",
   "version": "0.1.0",
   "private": true,
-  "description": "Flexitime tracking system — clock in/out and flexi-balance tracker (UK employer pilot).",
+  "description": "CoreTime — clock in/out and flexi-balance tracker (UK employer pilot).",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

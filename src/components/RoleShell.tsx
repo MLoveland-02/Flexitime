@@ -59,10 +59,10 @@ export function RoleShell({
               aria-hidden
               className="grid h-8 w-8 place-items-center rounded bg-white text-sm font-bold text-brand-strong"
             >
-              F
+              C
             </span>
             <span className="hidden text-sm font-semibold tracking-tight sm:block">
-              Flexitime
+              CoreTime
             </span>
           </div>
 
