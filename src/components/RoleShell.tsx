@@ -6,6 +6,7 @@ const ROLE_LABEL: Record<Employee["role"], string> = {
   employee: "Employee",
   manager: "Manager",
   admin: "Admin / HR",
+  superadmin: "Superadmin",
 };
 
 const NAV: Record<UserRole, { href: string; label: string }[]> = {
@@ -28,6 +29,9 @@ const NAV: Record<UserRole, { href: string; label: string }[]> = {
     { href: "/team", label: "Team" },
     { href: "/approvals", label: "Approvals" },
     { href: "/admin", label: "Admin" },
+  ],
+  superadmin: [
+    { href: "/superadmin", label: "Organizations" },
   ],
 };
 

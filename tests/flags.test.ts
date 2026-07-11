@@ -5,6 +5,7 @@ import { wtrAverage } from "@/domain/wtr/wtrAverage";
 import { buildCalendarMonth } from "@/domain/calendar/calendarModel";
 import type { DomainSchedule } from "@/domain/balance/types";
 import type { RawTimeEntry } from "@/domain/time/clockState";
+import { rotaFor } from "./_fixtures/rota";
 
 const fullTime: DomainSchedule = {
   effective_from: "2026-01-01",
@@ -149,12 +150,13 @@ describe("buildCalendarMonth", () => {
   it("marks rota days, holidays, flexi delta and bookings", () => {
     const days = buildCalendarMonth(
       {
-        schedules: [{ ...fullTime, rota_anchor_saturday: "2026-07-11" }],
+        schedules: [fullTime],
         workedByDay: new Map([["2026-07-09", 480]]), // Thu worked 8h
         holidays: new Set(["2026-07-08"]),
         bookings: new Map([["2026-07-20", { hoursRequested: 3.7, status: "pending" }]]),
         employmentStart: "2026-01-01",
         employmentEnd: null,
+        rota: rotaFor("A"), // config-driven rota (group A, anchored 2026-07-11)
       },
       "2026-07-15",
     );

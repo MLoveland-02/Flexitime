@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireRole } from "@/lib/auth/session";
 import { writeAudit } from "@/lib/data/audit";
+import { friendlyDbError } from "@/lib/friendlyError";
 import type { UserRole, Weekday } from "@/types/models";
 
 const ALL_WEEKDAYS: Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -83,7 +84,7 @@ export async function setLeaver(formData: FormData) {
 
 /** Company-wide add employee: pick manager + role. Provisions an auth login. */
 export async function addEmployeeAdmin(formData: FormData) {
-  await requireRole("admin");
+  const { employee: actor } = await requireRole("admin");
   const name = String(formData.get("name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
@@ -98,6 +99,23 @@ export async function addEmployeeAdmin(formData: FormData) {
   }
 
   const admin = createSupabaseAdminClient();
+
+  // The new hire joins the acting admin's org. If the admin's own account has no
+  // org linked (a setup edge case), fall back to the chosen manager's org so the
+  // common "pick a manager" path still works; otherwise fail with a clear message
+  // BEFORE creating an auth login (so we don't orphan one).
+  let orgId = actor.org_id;
+  if (!orgId && managerId) {
+    const { data: mgr } = await admin.from("employee").select("org_id").eq("id", managerId).single();
+    orgId = mgr?.org_id ?? null;
+  }
+  if (!orgId) {
+    back(
+      "This employee can't be linked to an organisation. Pick a manager who belongs to one, or contact your administrator.",
+      false,
+    );
+  }
+
   const { data: created, error: authErr } = await admin.auth.admin.createUser({
     email, password, email_confirm: true,
   });
@@ -105,12 +123,14 @@ export async function addEmployeeAdmin(formData: FormData) {
   const newId = created!.user!.id;
 
   const { error: empErr } = await admin.from("employee").insert({
-    id: newId, name, email, role, manager_id: managerId,
+    id: newId, name, email, role, org_id: orgId, manager_id: managerId,
     employment_start_date: startDate, active: true,
+    // Provisioned with a temp password → force a change on first login.
+    must_change_password: true,
   });
   if (empErr) {
     await admin.auth.admin.deleteUser(newId);
-    back(empErr.message, false);
+    back(friendlyDbError(empErr, "Couldn't add the employee. Please check the details and try again."), false);
   }
   await admin.from("employee_schedule").insert({
     employee_id: newId, effective_from: startDate,

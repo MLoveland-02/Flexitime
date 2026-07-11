@@ -2,7 +2,7 @@
 // TODO (later phase): replace/augment with `supabase gen types typescript`
 // output once the project exists, for fully generated row types.
 
-export type UserRole = "employee" | "manager" | "admin";
+export type UserRole = "employee" | "manager" | "admin" | "superadmin";
 export type RequestStatus = "pending" | "approved" | "rejected";
 export type TimeEntryType = "normal" | "manual_correction";
 
@@ -13,6 +13,16 @@ export type RotaCycleUnit = "week" | "day";
 export interface Organization {
   id: string;
   name: string;
+  leave_year_start_month: number;
+  leave_year_start_day: number;
+  created_at: string;
+}
+
+export interface LeaveEntitlement {
+  id: string;
+  employee_id: string;
+  effective_from: string; // date
+  annual_hours: number;
   created_at: string;
 }
 
@@ -62,7 +72,7 @@ export interface Employee {
   name: string;
   email: string;
   role: UserRole;
-  org_id: string;
+  org_id: string | null; // null only for a platform superadmin
   manager_id: string | null;
   core_hours_start: string | null;
   core_hours_end: string | null;
@@ -70,6 +80,7 @@ export interface Employee {
   employment_start_date: string;
   employment_end_date: string | null;
   active: boolean;
+  must_change_password: boolean;
   created_at: string;
 }
 

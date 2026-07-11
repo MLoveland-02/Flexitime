@@ -16,16 +16,26 @@
 -- '858603a3-bce2-4ad6-b18a-41df77a28c6e'
 -- 'marshalaldham97@gmail.com'
 
-insert into employee (id, name, email, role, employment_start_date, active)
+-- The admin must belong to an organization (migration 0008 allows a null org_id
+-- ONLY for superadmins). Migration 0004 seeds the pilot org (Doncaster MBC), so
+-- we attach the admin to the earliest-created org. If you run multiple tenants,
+-- replace the subquery with a specific org id.
+--
+-- The ON CONFLICT clause also REPAIRS an admin that was previously seeded with a
+-- null org_id: re-running this file backfills it (coalesce keeps any existing
+-- org, so it never reassigns an admin who already has one).
+insert into employee (id, name, email, role, org_id, employment_start_date, active)
 values (
   :'admin_uid',
   'HR Admin',
   :'admin_email',
   'admin',
+  (select id from organization order by created_at asc, name asc limit 1),
   current_date,
   true
 )
-on conflict (id) do nothing;
+on conflict (id) do update
+  set org_id = coalesce(employee.org_id, excluded.org_id);
 
 -- Every employee needs a schedule row in effect from their start date so the
 -- balance engine can resolve a contracted target. Admin defaults to full-time
@@ -33,6 +43,32 @@ on conflict (id) do nothing;
 insert into employee_schedule (employee_id, effective_from, contracted_hours_per_week, working_days)
 values (:'admin_uid', current_date, 37.00, '{mon,tue,wed,thu,fri}')
 on conflict (employee_id, effective_from) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- First SUPERADMIN (platform operator) — bootstrap once, by hand.
+-- ---------------------------------------------------------------------------
+-- There is no self-serve signup, so the very first superadmin is created the
+-- same way as the first admin above: create the auth user in Studio →
+-- Authentication → Users, copy their UUID, then insert an employee row with
+-- role 'superadmin' and a NULL org_id (a superadmin belongs to no single
+-- tenant — see migration 0008's check constraint). After that, they create
+-- organizations and invite each org's first admin from /superadmin.
+--
+-- Uncomment and fill in to seed one:
+--
+-- insert into employee (id, name, email, role, org_id, employment_start_date, active)
+-- values (
+--   :'superadmin_uid',
+--   'Platform Superadmin',
+--   :'superadmin_email',
+--   'superadmin',
+--   null,           -- superadmin only: not scoped to any org
+--   current_date,
+--   true
+-- )
+-- on conflict (id) do nothing;
+-- Note: a superadmin has NO employee_schedule / leave_entitlement — they don't
+-- clock time. Do not add a schedule row for them.
 
 -- Placeholder privacy notice (v1). Replace `content` with the employer's
 -- legally-reviewed text before go-live (Phase 7). Kept versioned so the live

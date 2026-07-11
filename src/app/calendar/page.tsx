@@ -41,6 +41,7 @@ export default async function CalendarPage({
           bookings: ctx.bookings,
           employmentStart: ctx.calcInput.employmentStart,
           employmentEnd: ctx.calcInput.employmentEnd,
+          rota: ctx.rota,
         },
         `${month}-15`,
       )

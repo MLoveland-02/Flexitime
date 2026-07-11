@@ -17,7 +17,7 @@
 // ============================================================================
 
 import { addDays, calendarMonthOf, daysBetween, eachDay } from "@/lib/time/london";
-import { contractedMinutesForDay } from "./contractedTarget";
+import { contractedMinutesForDay, type RotaContext } from "./contractedTarget";
 import {
   CREDIT_CAP_MINUTES,
   type DayFact,
@@ -31,6 +31,8 @@ export interface EmployeeCalcInput {
   days: Map<string, DayFact>;
   employmentStart: string; // 'YYYY-MM-DD'
   employmentEnd: string | null; // inclusive last working day, or null if active
+  /** Org rota context (config + the employee's group over time), or null. */
+  rota?: RotaContext | null;
 }
 
 /** True when a date lies within the employment window (inclusive). */
@@ -68,7 +70,7 @@ export function computeMonth(
 
     const fact = input.days.get(dateKey);
     const isHoliday = fact?.isHoliday ?? false;
-    contracted += contractedMinutesForDay(input.schedules, dateKey, isHoliday);
+    contracted += contractedMinutesForDay(input.schedules, dateKey, isHoliday, input.rota);
     worked += fact?.workedMinutes ?? 0;
   }
 

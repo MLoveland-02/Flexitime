@@ -7,6 +7,7 @@ import { Card, Button, Alert, Stat, Field, SectionLabel, control } from "@/compo
 import { WorkingDaysPicker } from "@/components/WorkingDaysPicker";
 import { loadEmployeeContext } from "@/lib/data/employeeContext";
 import { computeMemberSummary } from "@/lib/data/teamSummary";
+import { computeLeaveSummary } from "@/lib/data/leaveSummary";
 import { londonDateKey } from "@/lib/time/london";
 import { formatBalance, formatDateKey } from "@/lib/format";
 import { logHoliday, updateEmployeeSettings, updateSchedule } from "../actions";
@@ -28,6 +29,7 @@ export default async function MemberPage({
 
   const todayKey = londonDateKey(new Date());
   const summary = await computeMemberSummary(supabase, id, todayKey);
+  const leave = await computeLeaveSummary(supabase, id, todayKey);
   const latest = ctx.schedules[ctx.schedules.length - 1];
   const emp = ctx.employee;
 
@@ -41,7 +43,7 @@ export default async function MemberPage({
       {error ? <Alert tone="error" className="mt-4 max-w-xl">{error}</Alert> : null}
 
       {summary ? (
-        <div className="mt-5 grid gap-4 sm:grid-cols-3">
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Stat
             label="Balance (capped)"
             value={formatBalance(summary.cappedMinutes)}
@@ -49,6 +51,12 @@ export default async function MemberPage({
           />
           <Stat label="True (uncapped)" value={formatBalance(summary.trueMinutes)} />
           <Stat label="WTR 17-wk avg" value={summary.wtrOptedOut ? "opted out" : `${summary.wtrAverageHours.toFixed(1)}h`} />
+          <Stat
+            label="Leave remaining"
+            value={leave ? `${leave.remainingHours.toFixed(1)}h` : "—"}
+            tone={leave && leave.remainingHours < 0 ? "danger" : "default"}
+            hint={leave ? `of ${leave.entitlementHours.toFixed(1)}h · ${leave.usedHours.toFixed(1)}h taken` : "No entitlement set"}
+          />
         </div>
       ) : null}
 
@@ -76,10 +84,11 @@ export default async function MemberPage({
               <Field label="Contracted hours/week">
                 <input name="contracted_hours_per_week" type="number" step="0.1" min="0" defaultValue={latest?.contracted_hours_per_week ?? 37} required className={control} />
               </Field>
-              <Field label="Rota anchor Saturday" hint="blank = not on rota">
-                <input name="rota_anchor_saturday" type="date" defaultValue={latest?.rota_anchor_saturday ?? ""} className={control} />
-              </Field>
             </div>
+            <p className="text-xs text-muted">
+              Rota is now managed by group under{" "}
+              <Link href="/admin/rota" className="font-medium text-brand hover:underline">Rota pattern</Link> (admin).
+            </p>
             <fieldset>
               <legend className="text-sm font-medium">Working days</legend>
               <div className="mt-2">
@@ -118,10 +127,13 @@ export default async function MemberPage({
       <div className="mt-8">
         <SectionLabel>Log holiday</SectionLabel>
         <Card className="mt-2 max-w-xl p-5">
-          <form action={logHoliday} className="flex items-end gap-3">
+          <form action={logHoliday} className="flex flex-wrap items-end gap-3">
             <input type="hidden" name="employee_id" value={id} />
-            <Field label="Date">
+            <Field label="From">
               <input name="date" type="date" required className={control} />
+            </Field>
+            <Field label="To" hint="blank = single day">
+              <input name="to_date" type="date" className={control} />
             </Field>
             <Button type="submit">Log holiday</Button>
           </form>

@@ -5,6 +5,7 @@ import { RoleShell } from "@/components/RoleShell";
 import { ClockButton } from "@/components/ClockButton";
 import { Card, Stat, PageHeader, Badge } from "@/components/ui";
 import { loadEmployeeContext } from "@/lib/data/employeeContext";
+import { computeLeaveSummary } from "@/lib/data/leaveSummary";
 import { currentBalance } from "@/domain/balance/currentBalance";
 import { CREDIT_CAP_MINUTES } from "@/domain/balance/types";
 import { detectMissedClock } from "@/domain/flags/missedClock";
@@ -18,6 +19,7 @@ export default async function EmployeeDashboard() {
   const ctx = await loadEmployeeContext(supabase, userId);
 
   const todayKey = londonDateKey(new Date());
+  const leave = await computeLeaveSummary(supabase, userId, todayKey);
   const clockedIn = ctx ? hasOpenSession(ctx.entries) : false;
   const open = ctx ? openSession(ctx.entries) : null;
   const balance = ctx ? currentBalance(ctx.calcInput, todayKey) : null;
@@ -32,6 +34,7 @@ export default async function EmployeeDashboard() {
         fullDayFlexi: ctx.fullDayFlexi,
         employmentStart: ctx.calcInput.employmentStart,
         employmentEnd: ctx.calcInput.employmentEnd,
+        rota: ctx.rota,
       })
     : { openFromPriorDay: false, missingDays: [] };
 
@@ -112,7 +115,7 @@ export default async function EmployeeDashboard() {
       </Card>
 
       {/* Stats */}
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label="Flexi balance"
           value={balance ? formatBalance(balanceMinutes) : "—"}
@@ -126,6 +129,16 @@ export default async function EmployeeDashboard() {
           }
         />
         <Stat label="Worked today" value={formatMinutes(todayMinutes)} hint="Resets at local midnight" />
+        <Stat
+          label="Leave remaining"
+          value={leave ? `${leave.remainingHours.toFixed(1)}h` : "—"}
+          tone={leave && leave.remainingHours < 0 ? "danger" : "default"}
+          hint={
+            leave
+              ? `of ${leave.entitlementHours.toFixed(1)}h this leave year · ${leave.usedHours.toFixed(1)}h taken`
+              : "No entitlement set"
+          }
+        />
         <Card className="flex flex-col justify-between p-5">
           <p className="text-xs font-medium uppercase tracking-wide text-muted">Quick actions</p>
           <div className="mt-2 flex flex-wrap gap-2">

@@ -50,6 +50,8 @@ export async function requireRole(...allowed: UserRole[]) {
 /** The dashboard home path for a given role. */
 export function homePathForRole(role: UserRole): string {
   switch (role) {
+    case "superadmin":
+      return "/superadmin";
     case "admin":
       return "/admin";
     case "manager":

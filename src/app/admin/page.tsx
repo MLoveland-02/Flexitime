@@ -51,6 +51,8 @@ export default async function AdminPage({
         description="Company-wide employee management, exports and audit."
         actions={
           <div className="flex gap-2">
+            <Link href="/admin/import"><Button variant="secondary" size="sm">Bulk import</Button></Link>
+            <Link href="/admin/rota"><Button variant="secondary" size="sm">Rota pattern</Button></Link>
             <Link href="/admin/privacy"><Button variant="secondary" size="sm">Privacy notice</Button></Link>
             <Link href="/admin/audit"><Button variant="secondary" size="sm">Audit log</Button></Link>
           </div>

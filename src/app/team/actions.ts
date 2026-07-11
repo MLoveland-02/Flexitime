@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireRole } from "@/lib/auth/session";
+import { daysBetween, eachDay } from "@/lib/time/london";
+import { friendlyDbError } from "@/lib/friendlyError";
 import type { Weekday } from "@/types/models";
 
 const ALL_WEEKDAYS: Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -15,7 +17,7 @@ const ALL_WEEKDAYS: Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"
  * hire authenticates with their own login (spec §1). Manager/Admin only.
  */
 export async function addEmployee(formData: FormData) {
-  const { userId } = await requireRole("manager", "admin");
+  const { userId, employee: actor } = await requireRole("manager", "admin");
 
   const name = String(formData.get("name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim();
@@ -26,6 +28,15 @@ export async function addEmployee(formData: FormData) {
 
   if (!name || !email || !password || !startDate || workingDays.length === 0 || !(hours >= 0)) {
     redirect("/team?error=" + encodeURIComponent("All fields are required (pick at least one working day)."));
+  }
+
+  if (!actor.org_id) {
+    redirect(
+      "/team?error=" +
+        encodeURIComponent(
+          "Your account isn't linked to an organisation yet, so you can't add staff. Please contact your administrator.",
+        ),
+    );
   }
 
   const admin = createSupabaseAdminClient();
@@ -44,14 +55,20 @@ export async function addEmployee(formData: FormData) {
     name,
     email,
     role: "employee",
+    org_id: actor.org_id, // new hire joins the creating manager's org
     manager_id: userId,
     employment_start_date: startDate,
     active: true,
+    // Provisioned with a temp password → force a change on first login.
+    must_change_password: true,
   });
   if (empErr) {
     // Roll back the orphaned auth user so a retry with the same email works.
     await admin.auth.admin.deleteUser(newId);
-    redirect("/team?error=" + encodeURIComponent(empErr.message));
+    redirect(
+      "/team?error=" +
+        encodeURIComponent(friendlyDbError(empErr, "Couldn't add the employee. Please check the details and try again.")),
+    );
   }
 
   await admin.from("employee_schedule").insert({
@@ -77,19 +94,21 @@ export async function updateSchedule(formData: FormData) {
   const effectiveFrom = String(formData.get("effective_from") ?? "");
   const hours = Number(formData.get("contracted_hours_per_week"));
   const workingDays = ALL_WEEKDAYS.filter((d) => formData.get(`wd_${d}`) === "on");
-  const rotaAnchorRaw = String(formData.get("rota_anchor_saturday") ?? "").trim();
 
   if (!employeeId || !effectiveFrom || workingDays.length === 0 || !(hours >= 0)) {
     redirect(`/team/${employeeId}?error=` + encodeURIComponent("Check the schedule fields."));
   }
 
+  // rota_anchor_saturday is retired after the config-driven rota cutover (spec
+  // §7): rota is now group membership, managed by an admin under /admin/rota.
+  // New schedule rows carry a null anchor.
   const { error } = await supabase.from("employee_schedule").upsert(
     {
       employee_id: employeeId,
       effective_from: effectiveFrom,
       contracted_hours_per_week: hours,
       working_days: workingDays,
-      rota_anchor_saturday: rotaAnchorRaw || null,
+      rota_anchor_saturday: null,
     },
     { onConflict: "employee_id,effective_from" },
   );
@@ -129,22 +148,56 @@ export async function updateEmployeeSettings(formData: FormData) {
   redirect(`/team/${employeeId}?ok=` + encodeURIComponent("Settings updated."));
 }
 
-/** Log a holiday day for an employee (excluded from that day's flexi calc). */
+// Sanity limit on a single "log holiday" range so a fat-fingered end date can't
+// spin up an unbounded insert. A range longer than this is almost certainly a
+// mistake and is rejected rather than silently truncated.
+const MAX_HOLIDAY_RANGE_DAYS = 60;
+
+/**
+ * Log holiday for an employee (excluded from those days' flexi calc). Accepts a
+ * single day (`date`) or an inclusive range (`date`..`to_date`). Every calendar
+ * day in the range is logged — including weekends/non-working days, which is
+ * harmless because contractedMinutesForDay already returns 0 for them, and
+ * matches how a manager thinks about "off from the 3rd to the 17th".
+ */
 export async function logHoliday(formData: FormData) {
   const { userId } = await requireRole("manager", "admin");
   const supabase = await createSupabaseServerClient();
 
   const employeeId = String(formData.get("employee_id") ?? "");
   const date = String(formData.get("date") ?? "");
+  const toDateRaw = String(formData.get("to_date") ?? "").trim();
   if (!employeeId || !date) {
     redirect(`/team/${employeeId}?error=` + encodeURIComponent("Pick a date."));
   }
 
+  // Single day unless a valid to_date is supplied.
+  const toDate = toDateRaw || date;
+  const span = daysBetween(date, toDate); // to_date - date, in whole days
+  if (span < 0) {
+    redirect(`/team/${employeeId}?error=` + encodeURIComponent("End date must be on or after the start date."));
+  }
+  if (span + 1 > MAX_HOLIDAY_RANGE_DAYS) {
+    redirect(
+      `/team/${employeeId}?error=` +
+        encodeURIComponent(`Range too long (max ${MAX_HOLIDAY_RANGE_DAYS} days). Log it in smaller blocks.`),
+    );
+  }
+
+  // One row per calendar day in the inclusive range. onConflict keeps re-logging
+  // an already-logged day a harmless no-op (not an error).
+  const rows = eachDay(date, toDate).map((d) => ({
+    employee_id: employeeId,
+    date: d,
+    logged_by: userId,
+  }));
+
   const { error } = await supabase
     .from("holiday_entry")
-    .upsert({ employee_id: employeeId, date, logged_by: userId }, { onConflict: "employee_id,date" });
+    .upsert(rows, { onConflict: "employee_id,date" });
   if (error) redirect(`/team/${employeeId}?error=` + encodeURIComponent(error.message));
 
   revalidatePath(`/team/${employeeId}`);
-  redirect(`/team/${employeeId}?ok=` + encodeURIComponent("Holiday logged."));
+  const msg = rows.length === 1 ? "Holiday logged." : `Holiday logged (${rows.length} days).`;
+  redirect(`/team/${employeeId}?ok=` + encodeURIComponent(msg));
 }

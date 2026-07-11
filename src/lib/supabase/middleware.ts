@@ -47,5 +47,23 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Forced first-login password change (hard block). A user provisioned with a
+  // temporary password must set their own before reaching anything else — no
+  // skip, no dismiss. /change-password is the only reachable authed route until
+  // the flag clears (sign-out posts from that page, so it stays reachable too).
+  if (user && pathname !== "/change-password") {
+    const { data: emp } = await supabase
+      .from("employee")
+      .select("must_change_password")
+      .eq("id", user.id)
+      .single();
+    if (emp?.must_change_password) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/change-password";
+      url.search = "";
+      return NextResponse.redirect(url);
+    }
+  }
+
   return response;
 }

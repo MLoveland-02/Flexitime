@@ -46,6 +46,7 @@ export async function computeMemberSummary(
     fullDayFlexi: ctx.fullDayFlexi,
     employmentStart: ctx.calcInput.employmentStart,
     employmentEnd: ctx.calcInput.employmentEnd,
+    rota: ctx.rota,
   });
 
   const coreBreachDays = coreHoursBreachDays({
@@ -63,6 +64,7 @@ export async function computeMemberSummary(
       : null,
     employmentStart: ctx.calcInput.employmentStart,
     employmentEnd: ctx.calcInput.employmentEnd,
+    rota: ctx.rota,
   });
 
   const wtr = wtrAverage(ctx.entries, todayKey);

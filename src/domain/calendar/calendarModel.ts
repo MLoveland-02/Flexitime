@@ -7,8 +7,9 @@ import {
   contractedMinutesForDay,
   resolveSchedule,
   standardDailyMinutes,
+  rotaResolutionForDay,
+  type RotaContext,
 } from "@/domain/balance/contractedTarget";
-import { getRotaAdjustment, type RotaKind } from "@/domain/rota/rotaPattern";
 import type { DomainSchedule } from "@/domain/balance/types";
 import type { RequestStatus, Weekday } from "@/types/models";
 
@@ -22,7 +23,9 @@ export interface CalendarDay {
   weekday: Weekday;
   inEmployment: boolean;
   isHoliday: boolean;
-  rotaKind: RotaKind;
+  // Rota effect label for the day ('rota_saturday', 'comp_tuesday', …) or
+  // 'standard'. Config-driven, so the set of kinds depends on the org's pattern.
+  rotaKind: string;
   workedMinutes: number;
   contractedMinutes: number;
   flexiDeltaMinutes: number; // worked − contracted
@@ -36,6 +39,7 @@ export interface CalendarInput {
   bookings: Map<string, CalendarBooking>;
   employmentStart: string;
   employmentEnd: string | null;
+  rota?: RotaContext | null;
 }
 
 /** Build the cells for the calendar month containing `monthDateKey`. */
@@ -53,15 +57,11 @@ export function buildCalendarMonth(
     const isHoliday = input.holidays.has(dateKey);
     const schedule = resolveSchedule(input.schedules, dateKey);
     const rotaKind = schedule
-      ? getRotaAdjustment(
-          schedule.rota_anchor_saturday,
-          dateKey,
-          standardDailyMinutes(schedule),
-        ).kind
+      ? (rotaResolutionForDay(input.rota, dateKey, standardDailyMinutes(schedule))?.kind ?? "standard")
       : "standard";
 
     const contractedMinutes = inEmployment
-      ? contractedMinutesForDay(input.schedules, dateKey, isHoliday)
+      ? contractedMinutesForDay(input.schedules, dateKey, isHoliday, input.rota)
       : 0;
     const workedMinutes = inEmployment ? (input.workedByDay.get(dateKey) ?? 0) : 0;
 

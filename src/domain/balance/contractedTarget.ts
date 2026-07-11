@@ -2,10 +2,61 @@
 // in: the effective-dated schedule in force that day, the rota pattern, working
 // days, and holiday. Flexi bookings do NOT change this figure — see note in the
 // balance engine — they only affect the flags layer.
+//
+// Rota is now CONFIG-DRIVEN (spec §7 cutover): callers pass an optional
+// RotaContext (the org's active pattern + the employee's effective-dated group
+// membership) and this resolves it through the pattern-agnostic engine
+// (resolveRota). No RotaContext (a new org with no pattern, or an unenrolled
+// employee) means "standard, no rota" — the legacy rota_anchor_saturday field is
+// no longer consulted here.
 
 import { daysBetween, londonWeekday } from "@/lib/time/london";
-import { getRotaAdjustment } from "@/domain/rota/rotaPattern";
+import { resolveRota, type RotaPatternConfig, type RotaResolution } from "@/domain/rota/rotaEngine";
 import type { DomainSchedule } from "./types";
+
+/** An employee's effective-dated group membership (mirrors rota_group_member). */
+export interface DomainRotaMembership {
+  effective_from: string; // 'YYYY-MM-DD'
+  group_id: string;
+}
+
+/** Everything the rota engine needs for one employee: the org's pattern + their group over time. */
+export interface RotaContext {
+  config: RotaPatternConfig;
+  memberships: DomainRotaMembership[];
+}
+
+/**
+ * The employee's rota group on `dateKey` = the membership row with the greatest
+ * effective_from <= dateKey (forward-only, like resolveSchedule), or null when
+ * they are not yet enrolled.
+ */
+export function resolveRotaGroup(
+  memberships: DomainRotaMembership[],
+  dateKey: string,
+): string | null {
+  let chosen: DomainRotaMembership | null = null;
+  for (const m of memberships) {
+    if (daysBetween(m.effective_from, dateKey) < 0) continue;
+    if (!chosen || daysBetween(chosen.effective_from, m.effective_from) > 0) chosen = m;
+  }
+  return chosen?.group_id ?? null;
+}
+
+/**
+ * Resolve the rota's contribution for one day via the config engine, or null
+ * when there is no rota context (org has no pattern) — i.e. standard weekday
+ * logic applies.
+ */
+export function rotaResolutionForDay(
+  rota: RotaContext | null | undefined,
+  dateKey: string,
+  standardDaily: number,
+): RotaResolution | null {
+  if (!rota) return null;
+  const groupId = resolveRotaGroup(rota.memberships, dateKey);
+  return resolveRota(rota.config, groupId, dateKey, standardDaily);
+}
 
 /**
  * The schedule in effect on `dateKey` = the row with the greatest
@@ -35,11 +86,14 @@ export function standardDailyMinutes(schedule: DomainSchedule): number {
 /**
  * Contracted target minutes for one day.
  * Precedence: holiday (0) → rota override → working-day standard → 0.
+ *
+ * @param rota optional org rota context; omitted/null means "no rota".
  */
 export function contractedMinutesForDay(
   schedules: DomainSchedule[],
   dateKey: string,
   isHoliday: boolean,
+  rota?: RotaContext | null,
 ): number {
   // Holiday is excluded from flexi calc entirely — no target, so no deficit.
   if (isHoliday) return 0;
@@ -48,8 +102,8 @@ export function contractedMinutesForDay(
   if (!schedule) return 0;
 
   const daily = standardDailyMinutes(schedule);
-  const rota = getRotaAdjustment(schedule.rota_anchor_saturday, dateKey, daily);
-  if (rota.contractedMinutes !== null) return rota.contractedMinutes;
+  const res = rotaResolutionForDay(rota, dateKey, daily);
+  if (res && res.contractedMinutes !== null) return res.contractedMinutes;
 
   // No rota override: a standard working day contributes its daily target;
   // a non-working weekday contributes 0.

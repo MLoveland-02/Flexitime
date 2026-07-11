@@ -3,11 +3,12 @@
 // employee dashboard/calendar and (Phase 4b) the manager team view.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { contractedMinutesForDay } from "@/domain/balance/contractedTarget";
+import { contractedMinutesForDay, type RotaContext } from "@/domain/balance/contractedTarget";
 import type { DayFact, DomainSchedule } from "@/domain/balance/types";
 import type { EmployeeCalcInput } from "@/domain/balance/balanceEngine";
 import { workedMinutesByDay, type RawTimeEntry } from "@/domain/time/clockState";
 import type { CalendarBooking } from "@/domain/calendar/calendarModel";
+import { loadRotaContext } from "./rotaContext";
 import type { Employee, RequestStatus, Weekday } from "@/types/models";
 
 export interface EmployeeContext {
@@ -20,6 +21,8 @@ export interface EmployeeContext {
   bookings: Map<string, CalendarBooking>;
   /** Dates fully covered by an APPROVED flexi booking (no clock-in expected). */
   fullDayFlexi: Set<string>;
+  /** The org's rota config + this employee's group over time, or null. */
+  rota: RotaContext | null;
   calcInput: EmployeeCalcInput;
 }
 
@@ -34,7 +37,7 @@ export async function loadEmployeeContext(
     .single();
   if (!employee) return null;
 
-  const [{ data: scheduleRows }, { data: entryRows }, { data: holidayRows }, { data: bookingRows }] =
+  const [{ data: scheduleRows }, { data: entryRows }, { data: holidayRows }, { data: bookingRows }, rota] =
     await Promise.all([
       supabase
         .from("employee_schedule")
@@ -51,6 +54,7 @@ export async function loadEmployeeContext(
         .from("flexi_booking")
         .select("date, hours_requested, status")
         .eq("employee_id", employeeId),
+      loadRotaContext(supabase, employeeId),
     ]);
 
   const schedules: DomainSchedule[] = (scheduleRows ?? []).map((s) => ({
@@ -71,7 +75,7 @@ export async function loadEmployeeContext(
     bookings.set(b.date, { hoursRequested: hours, status: b.status as RequestStatus });
     if (b.status === "approved") {
       // Full-day = the booking covers the whole standard contracted target.
-      const dayContracted = contractedMinutesForDay(schedules, b.date, false);
+      const dayContracted = contractedMinutesForDay(schedules, b.date, false, rota);
       if (hours * 60 >= dayContracted && dayContracted > 0) fullDayFlexi.add(b.date);
     }
   }
@@ -90,6 +94,7 @@ export async function loadEmployeeContext(
     days,
     employmentStart: employee.employment_start_date,
     employmentEnd: employee.employment_end_date,
+    rota,
   };
 
   return {
@@ -100,6 +105,7 @@ export async function loadEmployeeContext(
     holidays,
     bookings,
     fullDayFlexi,
+    rota,
     calcInput,
   };
 }

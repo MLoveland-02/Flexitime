@@ -13,7 +13,7 @@
 // end (span coverage; a mid-window break is not treated as a breach).
 
 import { addDays, daysBetween, londonDateKey, londonMinutesOfDay } from "@/lib/time/london";
-import { contractedMinutesForDay } from "@/domain/balance/contractedTarget";
+import { contractedMinutesForDay, type RotaContext } from "@/domain/balance/contractedTarget";
 import type { DomainSchedule } from "@/domain/balance/types";
 import type { RawTimeEntry } from "@/domain/time/clockState";
 
@@ -28,6 +28,7 @@ export interface CoreHoursParams {
   coreEndMinutes: number | null;
   employmentStart: string;
   employmentEnd: string | null;
+  rota?: RotaContext | null;
 }
 
 export function coreHoursBreachDays(params: CoreHoursParams): string[] {
@@ -54,7 +55,7 @@ export function coreHoursBreachDays(params: CoreHoursParams): string[] {
     if (daysBetween(params.employmentStart, d) < 0) continue;
     if (params.employmentEnd && daysBetween(d, params.employmentEnd) < 0) continue;
     if (params.fullDayFlexi.has(d)) continue;
-    if (contractedMinutesForDay(params.schedules, d, params.holidays.has(d)) <= 0) continue;
+    if (contractedMinutesForDay(params.schedules, d, params.holidays.has(d), params.rota) <= 0) continue;
 
     const cov = byDay.get(d);
     if (!cov) continue; // no entries → missed clock-in, not a core-hours breach

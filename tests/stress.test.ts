@@ -8,6 +8,7 @@ import {
 } from "@/lib/time/london";
 import { getRotaAdjustment } from "@/domain/rota/rotaPattern";
 import { contractedMinutesForDay } from "@/domain/balance/contractedTarget";
+import { rotaFor } from "./_fixtures/rota";
 import { computeMonth, chainPeriods, type EmployeeCalcInput } from "@/domain/balance/balanceEngine";
 import { currentBalance } from "@/domain/balance/currentBalance";
 import { entryWorkedMinutes, workedMinutesByDay, type RawTimeEntry } from "@/domain/time/clockState";
@@ -49,9 +50,10 @@ describe("rota — adversarial cycle checks", () => {
     expect(getRotaAdjustment(A, "2026-09-26", 444).kind).toBe("standard"); // +77 (Sat, off-cycle)
   });
   it("lets a holiday override the rota half-day (holiday wins → 0)", () => {
-    const onRota: DomainSchedule = { ...fullTime, rota_anchor_saturday: A };
-    expect(contractedMinutesForDay([onRota], "2026-07-11", false)).toBe(222); // rota Sat
-    expect(contractedMinutesForDay([onRota], "2026-07-11", true)).toBe(0); // holiday wins
+    // Config-driven: group A anchored 2026-07-11 ≡ the legacy anchor employee.
+    const rota = rotaFor("A");
+    expect(contractedMinutesForDay([fullTime], "2026-07-11", false, rota)).toBe(222); // rota Sat
+    expect(contractedMinutesForDay([fullTime], "2026-07-11", true, rota)).toBe(0); // holiday wins
   });
 });
 
@@ -119,9 +121,9 @@ describe("flags — adversarial", () => {
     employmentStart: "2026-01-01", employmentEnd: null as string | null,
   };
   it("flags a missed rota Saturday but never the comp Tuesday", () => {
-    const onRota = [{ ...fullTime, rota_anchor_saturday: "2026-06-06" }];
+    // Group A's rota Saturday lands on 2026-06-06 (−5 cycles from the anchor).
     const r = detectMissedClock({
-      ...base, schedules: onRota, entries: [], todayKey: "2026-06-15", lookbackDays: 14,
+      ...base, entries: [], todayKey: "2026-06-15", lookbackDays: 14, rota: rotaFor("A"),
     });
     expect(r.missingDays).toContain("2026-06-06"); // rota Sat, expected 3.7h, no entry
     expect(r.missingDays).not.toContain("2026-06-09"); // comp Tue, contracted 0

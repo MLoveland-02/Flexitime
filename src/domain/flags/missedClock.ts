@@ -11,7 +11,7 @@
 // them; full-day flexi is passed in explicitly.
 
 import { addDays, daysBetween, londonDateKey } from "@/lib/time/london";
-import { contractedMinutesForDay } from "@/domain/balance/contractedTarget";
+import { contractedMinutesForDay, type RotaContext } from "@/domain/balance/contractedTarget";
 import type { DomainSchedule } from "@/domain/balance/types";
 import type { RawTimeEntry } from "@/domain/time/clockState";
 
@@ -24,6 +24,7 @@ export interface MissedClockParams {
   fullDayFlexi: Set<string>;
   employmentStart: string;
   employmentEnd: string | null;
+  rota?: RotaContext | null;
   lookbackDays?: number; // default 28 (the self-service backdating window)
 }
 
@@ -56,7 +57,7 @@ export function detectMissedClock(params: MissedClockParams): MissedClockResult 
     if (params.employmentEnd && daysBetween(d, params.employmentEnd) < 0) continue; // after leaving
     if (params.fullDayFlexi.has(d)) continue; // authorised full-day flexi
 
-    const contracted = contractedMinutesForDay(params.schedules, d, params.holidays.has(d));
+    const contracted = contractedMinutesForDay(params.schedules, d, params.holidays.has(d), params.rota);
     if (contracted <= 0) continue; // holiday / comp-Tuesday / non-working day
 
     if (!daysWithEntry.has(d)) missingDays.push(d);

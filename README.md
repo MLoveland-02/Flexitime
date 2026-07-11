@@ -29,6 +29,13 @@ Go-live checklist (commercial/config, not code): see `docs/COMPLIANCE.md`.
 3. Apply migrations in order (Studio SQL editor, or the Supabase CLI):
    - `supabase/migrations/0001_schema.sql`
    - `supabase/migrations/0002_rls.sql`
+   - `supabase/migrations/0003_hardening.sql`
+   - `supabase/migrations/0004_rota_engine.sql`
+   - `supabase/migrations/0005_org_isolation.sql` (**critical** — closes the
+     cross-tenant RLS gap; see the manual-QA block at the end of the file)
+   - `supabase/migrations/0006_forced_password_change.sql`
+   - `supabase/migrations/0007_leave_entitlement.sql`
+   - `supabase/migrations/0008_superadmin.sql`
 4. Create the first admin auth user (Studio → Authentication → Users), then run
    `supabase/seed.sql` after setting `admin_uid` / `admin_email` (see file).
 5. `npm install`
@@ -44,12 +51,28 @@ Go-live checklist (commercial/config, not code): see `docs/COMPLIANCE.md`.
 
 ## Architecture notes
 
-- **`src/domain/rota/`** (Phase 3) isolates this team's 5-week rota behind a
-  single `getRotaAdjustment(...)` function — no rota constants leak into the
-  balance engine, so it can be swapped/removed for a future team (spec §7).
-- **`employee_schedule`** is effective-dated: contracted hours, working days and
-  the rota anchor are versioned by `effective_from`, so editing them applies
-  forward only and never rewrites locked historical days (confirmed decisions).
+- **Rota is config-driven** (spec §7). `src/domain/rota/rotaEngine.ts` is a
+  pattern-agnostic engine (`resolveRota(...)`) driven by DB rows
+  (`rota_pattern` / `rota_group` / `rota_pattern_slot` / `rota_slot_effect` and
+  effective-dated `rota_group_member`). `contractedMinutesForDay(...)` consumes
+  it via an optional `RotaContext` loaded by `src/lib/data/rotaContext.ts`; an
+  org with no active pattern (a new tenant) means "standard, no rota". Admins
+  define a pattern at `/admin/rota`. The legacy hardcoded 5-week
+  `getRotaAdjustment(...)` in `rotaPattern.ts` is retained **only** as the
+  equivalence oracle for `tests/rotaEngine.test.ts` / `tests/rotaCutover.test.ts`
+  and is otherwise dead (removable in a follow-up).
+- **`employee_schedule`** is effective-dated: contracted hours and working days
+  are versioned by `effective_from`, so editing them applies forward only and
+  never rewrites locked historical days (confirmed decisions). Its
+  `rota_anchor_saturday` column is superseded by rota-group membership after the
+  cutover and is no longer read by the balance engine.
+- **`leave_entitlement`** is effective-dated FTE annual hours; actual
+  entitlement is pro-rated at read time (`src/domain/leave/entitlement.ts`)
+  against contracted hours and employment dates, never stored pre-prorated.
+- **Multi-tenant.** Every user has an `org_id` (superadmins excepted); RLS
+  helpers `auth_same_org` / `auth_can_access_employee` (migration 0005) scope all
+  admin access to the caller's org. Superadmins (`/superadmin`) create orgs and
+  invite each org's first admin.
 - **Timestamps** are stored UTC; day/week/month boundaries are computed in
   Europe/London (Phase 3 time helper) so GMT/BST transitions are handled.
 - **RLS** (migration 0002) enforces employee/manager/admin access via

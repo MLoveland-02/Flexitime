@@ -5,6 +5,7 @@ import {
   standardDailyMinutes,
 } from "@/domain/balance/contractedTarget";
 import type { DomainSchedule } from "@/domain/balance/types";
+import { rotaFor, rotaMemberships } from "./_fixtures/rota";
 
 const fullTime: DomainSchedule = {
   effective_from: "2026-01-01",
@@ -36,16 +37,18 @@ describe("contractedMinutesForDay", () => {
   });
 
   it("applies rota overrides ahead of the weekday rule", () => {
-    const onRota: DomainSchedule = { ...fullTime, rota_anchor_saturday: "2026-07-11" };
-    expect(contractedMinutesForDay([onRota], "2026-07-11", false)).toBe(222); // rota Sat
-    expect(contractedMinutesForDay([onRota], "2026-07-14", false)).toBe(0); // comp Tue
+    // Config-driven cutover: rota comes from the org pattern + the employee's
+    // group (A, anchored 2026-07-11), not schedule.rota_anchor_saturday.
+    const rota = rotaFor("A");
+    expect(contractedMinutesForDay([fullTime], "2026-07-11", false, rota)).toBe(222); // rota Sat
+    expect(contractedMinutesForDay([fullTime], "2026-07-14", false, rota)).toBe(0); // comp Tue
   });
 
   it("keeps the two-week rota cycle exactly neutral (44.4h + 29.6h = 74h)", () => {
-    const onRota: DomainSchedule = { ...fullTime, rota_anchor_saturday: "2026-07-11" };
+    const rota = rotaFor("A");
     let total = 0;
     for (const d of eachDayInclusive("2026-07-06", "2026-07-17")) {
-      total += contractedMinutesForDay([onRota], d, false);
+      total += contractedMinutesForDay([fullTime], d, false, rota);
     }
     expect(total).toBe(74 * 60); // 4440 minutes
   });
@@ -72,14 +75,20 @@ describe("effective-dated schedule (lock history / forward-only)", () => {
     expect(resolveSchedule(schedules, "2025-12-31")).toBeNull(); // before any schedule
   });
 
-  it("leaves past rota days locked to the old anchor after a change", () => {
-    // July date still uses anchor A → 2026-07-11 remains a rota Saturday
-    expect(contractedMinutesForDay(schedules, "2026-07-11", false)).toBe(222);
-    // August date uses anchor B → 2026-08-22 is the new rota Saturday
-    expect(contractedMinutesForDay(schedules, "2026-08-22", false)).toBe(222);
-    // 2026-08-15 WAS a rota Saturday under the old anchor A (Jul 11 + 35 days),
-    // but under anchor B it is an ordinary (non-working) Saturday → 0.
-    expect(contractedMinutesForDay(schedules, "2026-08-15", false)).toBe(0);
+  it("moves an employee's rota weekend via effective-dated group membership", () => {
+    // The config-model equivalent of "moving the anchor" is moving the employee
+    // to a different group forward-only: group A until 1 Aug, then group B. A
+    // single Mon–Fri schedule is used throughout — rota now comes from membership.
+    const rota = rotaMemberships([
+      { effective_from: "2026-01-01", group_id: "A" },
+      { effective_from: "2026-08-01", group_id: "B" },
+    ]);
+    // July: still group A → 2026-07-11 is a rota Saturday.
+    expect(contractedMinutesForDay([fullTime], "2026-07-11", false, rota)).toBe(222);
+    // August: now group B → 2026-08-22 is group B's rota Saturday.
+    expect(contractedMinutesForDay([fullTime], "2026-08-22", false, rota)).toBe(222);
+    // 2026-08-15 is group A's Saturday; as group B the employee is off-cycle → 0.
+    expect(contractedMinutesForDay([fullTime], "2026-08-15", false, rota)).toBe(0);
   });
 });
 

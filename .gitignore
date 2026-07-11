@@ -12,3 +12,6 @@ coverage/
 
 .vercel
 .env*
+
+# Local prompt/spec drop-ins (not part of the app)
+cc-prompt-*.pdf
