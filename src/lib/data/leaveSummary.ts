@@ -51,7 +51,7 @@ export async function computeLeaveSummary(
       .order("effective_from", { ascending: true }),
     supabase
       .from("employee_schedule")
-      .select("effective_from, contracted_hours_per_week, working_days, rota_anchor_saturday")
+      .select("effective_from, contracted_hours_per_week, working_days")
       .eq("employee_id", employeeId)
       .order("effective_from", { ascending: true }),
     supabase
@@ -74,7 +74,6 @@ export async function computeLeaveSummary(
     effective_from: s.effective_from,
     contracted_hours_per_week: Number(s.contracted_hours_per_week),
     working_days: s.working_days as Weekday[],
-    rota_anchor_saturday: s.rota_anchor_saturday,
   }));
 
   const prorated = proratedAnnualHours(

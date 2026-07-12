@@ -6,9 +6,9 @@ import {
   daysBetween,
   addDays,
 } from "@/lib/time/london";
-import { getRotaAdjustment } from "@/domain/rota/rotaPattern";
+import { resolveRota } from "@/domain/rota/rotaEngine";
 import { contractedMinutesForDay } from "@/domain/balance/contractedTarget";
-import { rotaFor } from "./_fixtures/rota";
+import { rotaFor, DMBC_CONFIG } from "./_fixtures/rota";
 import { computeMonth, chainPeriods, type EmployeeCalcInput } from "@/domain/balance/balanceEngine";
 import { currentBalance } from "@/domain/balance/currentBalance";
 import { entryWorkedMinutes, workedMinutesByDay, type RawTimeEntry } from "@/domain/time/clockState";
@@ -21,7 +21,6 @@ const fullTime: DomainSchedule = {
   effective_from: "2026-01-01",
   contracted_hours_per_week: 37,
   working_days: ["mon", "tue", "wed", "thu", "fri"],
-  rota_anchor_saturday: null,
 };
 const entry = (i: string, o: string | null, b = 0): RawTimeEntry => ({
   clock_in_at: i, clock_out_at: o, break_minutes: b,
@@ -44,10 +43,10 @@ describe("DST — autumn clocks-back (2026-10-25)", () => {
 });
 
 describe("rota — adversarial cycle checks", () => {
-  const A = "2026-07-11";
   it("flags a Saturday exactly 70 days out and rejects off-cycle ones", () => {
-    expect(getRotaAdjustment(A, "2026-09-19", 444).kind).toBe("rota_saturday"); // +70
-    expect(getRotaAdjustment(A, "2026-09-26", 444).kind).toBe("standard"); // +77 (Sat, off-cycle)
+    // Group A (anchor 2026-07-11) is on duty again at +70 days (+10 weeks).
+    expect(resolveRota(DMBC_CONFIG, "A", "2026-09-19", 444).kind).toBe("rota_saturday"); // +70
+    expect(resolveRota(DMBC_CONFIG, "A", "2026-09-26", 444).kind).toBe("standard"); // +77 (Sat, off-cycle)
   });
   it("lets a holiday override the rota half-day (holiday wins → 0)", () => {
     // Config-driven: group A anchored 2026-07-11 ≡ the legacy anchor employee.

@@ -3,7 +3,7 @@
 // core-hours breaches and missed clock-ins over a trailing window.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { addDays, londonDateKey, timeStringToMinutes } from "@/lib/time/london";
+import { addDays, timeStringToMinutes } from "@/lib/time/london";
 import { currentBalance } from "@/domain/balance/currentBalance";
 import { hasOpenSession } from "@/domain/time/clockState";
 import { detectMissedClock } from "@/domain/flags/missedClock";

@@ -134,13 +134,25 @@ export async function deleteEffect(formData: FormData) {
 
 /** Assign an employee to a group from a date (effective-dated, forward-only). */
 export async function assignMember(formData: FormData) {
-  await requireRole("admin");
+  const { employee: actor } = await requireRole("admin");
   const supabase = await createSupabaseServerClient();
 
   const groupId = String(formData.get("group_id") ?? "");
   const employeeId = String(formData.get("employee_id") ?? "");
   const effectiveFrom = String(formData.get("effective_from") ?? "").trim();
   if (!groupId || !employeeId || !effectiveFrom) back("Pick an employee, a group and a start date.", false);
+
+  // F2 defence in depth: both the target employee and group must belong to the
+  // admin's own org. RLS (rota_member_write, 0009) also enforces this, but fail
+  // with a friendly error rather than a raw RLS rejection. The reads below are
+  // themselves org-scoped by RLS, so a cross-org id simply returns null.
+  const [{ data: emp }, { data: grp }] = await Promise.all([
+    supabase.from("employee").select("org_id").eq("id", employeeId).maybeSingle(),
+    supabase.from("rota_group").select("org_id").eq("id", groupId).maybeSingle(),
+  ]);
+  if (!emp || emp.org_id !== actor.org_id || !grp || grp.org_id !== actor.org_id) {
+    back("That employee or group isn't in your organisation.", false);
+  }
 
   const { error } = await supabase
     .from("rota_group_member")

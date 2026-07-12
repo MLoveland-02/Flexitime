@@ -8,12 +8,12 @@ import {
 } from "@/domain/balance/balanceEngine";
 import { currentBalance } from "@/domain/balance/currentBalance";
 import type { DayFact, DomainSchedule } from "@/domain/balance/types";
+import { rotaFor } from "./_fixtures/rota";
 
 const fullTime: DomainSchedule = {
   effective_from: "2026-01-01",
   contracted_hours_per_week: 37,
   working_days: ["mon", "tue", "wed", "thu", "fri"],
-  rota_anchor_saturday: null,
 };
 
 function daysFrom(entries: Record<string, Partial<DayFact>>): Map<string, DayFact> {
@@ -107,8 +107,12 @@ describe("computeMonth — part weeks, leavers, holiday, rota", () => {
   });
 
   it("applies the rota inside the engine (neutral fortnight)", () => {
+    // Rota comes from the threaded RotaContext now (group A, anchored 2026-07-11),
+    // not a schedule field. The fortnight still nets to a neutral 74h: the worked
+    // rota weekend (Sat+Sun @ 3.7h) exactly offsets the compensating Tuesday off.
     const input: EmployeeCalcInput = {
-      schedules: [{ ...fullTime, rota_anchor_saturday: "2026-07-11" }],
+      schedules: [fullTime],
+      rota: rotaFor("A"),
       days: new Map(),
       employmentStart: "2026-07-06",
       employmentEnd: "2026-07-17",

@@ -11,7 +11,6 @@ const fullTime: DomainSchedule = {
   effective_from: "2026-01-01",
   contracted_hours_per_week: 37,
   working_days: ["mon", "tue", "wed", "thu", "fri"],
-  rota_anchor_saturday: null,
 };
 
 describe("standard daily target", () => {
@@ -59,13 +58,11 @@ describe("effective-dated schedule (lock history / forward-only)", () => {
     effective_from: "2026-01-01",
     contracted_hours_per_week: 37,
     working_days: ["mon", "tue", "wed", "thu", "fri"],
-    rota_anchor_saturday: "2026-07-11",
   };
   const scheduleB: DomainSchedule = {
     effective_from: "2026-08-01",
     contracted_hours_per_week: 37,
     working_days: ["mon", "tue", "wed", "thu", "fri"],
-    rota_anchor_saturday: "2026-08-22", // manager moved the anchor
   };
   const schedules = [scheduleA, scheduleB];
 

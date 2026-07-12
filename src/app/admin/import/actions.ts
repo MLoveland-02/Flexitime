@@ -5,6 +5,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireRole } from "@/lib/auth/session";
 import { writeAudit } from "@/lib/data/audit";
+import { insertLeaveEntitlement } from "@/lib/data/leaveEntitlement";
+import { inviteErrorMessage } from "@/lib/inviteError";
 import { parseEmployeeCsv, type CsvParseResult } from "@/domain/import/csvEmployeeImport";
 
 /**
@@ -79,7 +81,9 @@ export async function commitImport(formData: FormData) {
     // 1. Invite (Supabase sends its own set-password email — no temp password).
     const { data: invited, error: inviteErr } = await admin.auth.admin.inviteUserByEmail(row.email);
     if (inviteErr || !invited?.user) {
-      failures.push(`row ${row.rowNumber} (${row.email}): ${inviteErr?.message ?? "invite failed"}`);
+      // Surface the email-send rate limit as an actionable message (configure
+      // custom SMTP) rather than Supabase's opaque "email rate limit exceeded".
+      failures.push(`row ${row.rowNumber} (${row.email}): ${inviteErrorMessage(inviteErr)}`);
       continue;
     }
     const newId = invited.user.id;
@@ -119,12 +123,13 @@ export async function commitImport(formData: FormData) {
     }
 
     // 4. FTE entitlement, effective from the employment start date (pro-rated at
-    //    read time — never a pre-prorated number).
-    const { error: entErr } = await admin.from("leave_entitlement").insert({
-      employee_id: newId,
-      effective_from: row.employmentStartDate,
-      annual_hours: row.annualLeaveEntitlementHours,
-    });
+    //    read time — never a pre-prorated number). Shared with the Add-employee form.
+    const { error: entErr } = await insertLeaveEntitlement(
+      admin,
+      newId,
+      row.employmentStartDate,
+      row.annualLeaveEntitlementHours,
+    );
     if (entErr) {
       await rollback(newId);
       failures.push(`row ${row.rowNumber} (${row.email}): ${entErr.message}`);

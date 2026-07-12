@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth/session";
 import { notify, writeAudit } from "@/lib/data/audit";
+import { pickAllowedChange } from "@/domain/corrections/requestedChange";
 
 // ---- Corrections -----------------------------------------------------------
 
@@ -41,9 +42,14 @@ export async function approveCorrection(formData: FormData) {
       redirectInvalid();
     }
 
+    // F3: only apply whitelisted fields. requested_change is free-form JSONB;
+    // a crafted request (inserted directly, not via the UI) could otherwise
+    // mass-assign columns like employee_id onto the entry on approval.
+    const patch = pickAllowedChange(req.requested_change);
+
     const { data: updated } = await supabase
       .from("time_entry")
-      .update({ ...(req.requested_change as object), entry_type: "manual_correction" })
+      .update({ ...patch, entry_type: "manual_correction" })
       .eq("id", req.time_entry_id)
       .select("id, clock_in_at, clock_out_at, break_minutes, entry_type")
       .single();

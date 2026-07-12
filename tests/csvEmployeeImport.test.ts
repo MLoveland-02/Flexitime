@@ -112,3 +112,26 @@ describe("parseEmployeeCsv — per-row validation (reject, don't abort)", () => 
     expect(res.errors[0].messages.join(" ")).toMatch(/both core-hours times, or neither/);
   });
 });
+
+describe("parseEmployeeCsv — F6 formula-injection warnings", () => {
+  it("flags (does not strip) a name that starts with a formula character", () => {
+    const row = "=cmd|calc,evil@x.co.uk,employee,,37,mon,2026-01-06,10,,,";
+    const res = parseEmployeeCsv(`${HEADER}\n${row}`);
+    expect(res.valid).toHaveLength(1); // still imports — non-blocking
+    expect(res.errors).toHaveLength(0);
+    expect(res.valid[0].name).toBe("=cmd|calc"); // kept verbatim, not altered
+    expect(res.valid[0].warnings.join(" ")).toMatch(/name .* formula character/);
+  });
+
+  it("flags an email that starts with a formula character", () => {
+    const row = "Plus Guy,+evil@x.co.uk,employee,,37,mon,2026-01-06,10,,,";
+    const res = parseEmployeeCsv(`${HEADER}\n${row}`);
+    expect(res.valid).toHaveLength(1);
+    expect(res.valid[0].warnings.join(" ")).toMatch(/email .* formula character/);
+  });
+
+  it("leaves an ordinary row with no warnings", () => {
+    const res = parseEmployeeCsv(`${HEADER}\n${goodRow}`, { managerEmailToId: managerMap });
+    expect(res.valid[0].warnings).toEqual([]);
+  });
+});

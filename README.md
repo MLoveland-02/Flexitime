@@ -36,10 +36,25 @@ Go-live checklist (commercial/config, not code): see `docs/COMPLIANCE.md`.
    - `supabase/migrations/0006_forced_password_change.sql`
    - `supabase/migrations/0007_leave_entitlement.sql`
    - `supabase/migrations/0008_superadmin.sql`
+   - `supabase/migrations/0009_superadmin_escalation_guard.sql`
+   - `supabase/migrations/0010_privacy_notice_org_scope.sql`
 4. Create the first admin auth user (Studio → Authentication → Users), then run
    `supabase/seed.sql` after setting `admin_uid` / `admin_email` (see file).
 5. `npm install`
 6. `npm run dev` → http://localhost:3000
+
+## Before your first real onboarding
+
+> ⚠️ **Configure a custom SMTP provider first.** Supabase's built-in email
+> service is rate-limited (about **2 emails/hour** without custom SMTP). Both the
+> superadmin "invite an org admin" flow and the **CSV bulk import** send one
+> invite email per new user, so importing more than a couple of employees at once
+> will fail with a rate-limit error until custom SMTP is set up.
+>
+> In **Supabase → Authentication → Emails → SMTP Settings**, connect a provider
+> (SendGrid, Postmark, AWS SES, etc.) **before** inviting real staff. The
+> `/admin/import` page shows a reminder banner about this, and a rate-limited
+> import now reports an actionable per-row message rather than a raw error.
 
 ## Scripts
 

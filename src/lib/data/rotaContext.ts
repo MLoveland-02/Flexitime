@@ -1,9 +1,9 @@
 // Loads an org's active rota pattern + the employee's effective-dated group
 // membership and assembles a RotaContext (Supabase rows → plain domain object,
 // no Supabase types leaking into the domain layer — same style as
-// employeeContext.ts). This is the live cutover path (spec §7): the balance
-// engine, flags and calendar consume the config engine through this, instead of
-// the legacy rota_anchor_saturday / getRotaAdjustment path.
+// employeeContext.ts). This is the live rota path (spec §7): the balance
+// engine, flags and calendar consume the config-driven engine through this. It
+// replaced the legacy per-employee rota-anchor path (see docs/ROTA-CUTOVER.md).
 //
 // Returns null when the org has no active pattern (a new org — Section 5 — has
 // none, so everyone is "standard, no rota", which resolveRota handles).

@@ -15,6 +15,7 @@
 // ============================================================================
 
 import type { Weekday } from "@/types/models";
+import { isFormulaInjection } from "@/lib/csv";
 
 const REQUIRED_HEADERS = [
   "name",
@@ -46,6 +47,13 @@ export interface ParsedEmployeeRow {
   coreHoursStart: string | null;
   coreHoursEnd: string | null;
   leaveTakenDates: string[];
+  /**
+   * Non-blocking advisories (F6): e.g. a name/email that begins with a
+   * spreadsheet formula character. The row still imports — the value is stored
+   * verbatim (NOT silently altered) — but the admin is warned so they can vet it
+   * before it lands in the CSV export.
+   */
+  warnings: string[];
 }
 
 export interface RowError {
@@ -226,6 +234,17 @@ export function parseEmployeeCsv(text: string, options: CsvParseOptions = {}): C
       return;
     }
 
+    // F6: flag (do NOT strip) values that a spreadsheet would treat as a formula
+    // once exported. Non-blocking — the row is still valid and the value is kept
+    // verbatim; the admin just sees a warning rather than a silently altered name.
+    const warnings: string[] = [];
+    if (isFormulaInjection(name)) {
+      warnings.push(`name "${name}" starts with a formula character (= + - @) — will be quoted on export`);
+    }
+    if (isFormulaInjection(email)) {
+      warnings.push(`email "${email}" starts with a formula character (= + - @) — will be quoted on export`);
+    }
+
     valid.push({
       rowNumber,
       name,
@@ -240,6 +259,7 @@ export function parseEmployeeCsv(text: string, options: CsvParseOptions = {}): C
       coreHoursStart: coreStart || null,
       coreHoursEnd: coreEnd || null,
       leaveTakenDates: leaveTaken,
+      warnings,
     });
   });
 

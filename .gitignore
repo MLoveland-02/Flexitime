@@ -15,3 +15,6 @@ coverage/
 
 # Local prompt/spec drop-ins (not part of the app)
 cc-prompt-*.pdf
+
+# Rendered Word exports of docs — keep the Markdown source tracked, not the binary
+docs/*.docx

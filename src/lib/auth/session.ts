@@ -26,10 +26,23 @@ export async function getCurrentUser(): Promise<{
   return { userId: user.id, employee: employee as Employee };
 }
 
-/** Redirects to /login if unauthenticated; returns the current user otherwise. */
-export async function requireUser() {
+/**
+ * Redirects to /login if unauthenticated; returns the current user otherwise.
+ *
+ * F8 (defence in depth): while `must_change_password` is set, no mutating server
+ * action may run. The middleware hard-blocks GET navigation to /change-password,
+ * but server actions are dispatched by action-id and can be POSTed against the
+ * one allowed path (/change-password), so middleware alone doesn't cover them.
+ * Every action funnels through requireUser()/requireRole(), so this is the shared
+ * server-side backstop. The change-password action itself passes
+ * { allowPasswordChange: true } so the user can actually clear the flag.
+ */
+export async function requireUser(opts: { allowPasswordChange?: boolean } = {}) {
   const current = await getCurrentUser();
   if (!current) redirect("/login");
+  if (current.employee.must_change_password && !opts.allowPasswordChange) {
+    redirect("/change-password");
+  }
   return current;
 }
 

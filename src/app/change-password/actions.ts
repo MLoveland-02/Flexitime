@@ -21,7 +21,9 @@ function fail(msg: string): never {
  * password the user was given.
  */
 export async function changePassword(formData: FormData) {
-  const { userId, employee } = await requireUser();
+  // Opt out of the F8 forced-change guard — this is the one action that must run
+  // WHILE must_change_password is still set, so the user can clear it.
+  const { userId, employee } = await requireUser({ allowPasswordChange: true });
 
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");

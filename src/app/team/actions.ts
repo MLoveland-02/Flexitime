@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requireRole } from "@/lib/auth/session";
+import { insertLeaveEntitlement } from "@/lib/data/leaveEntitlement";
 import { daysBetween, eachDay } from "@/lib/time/london";
 import { friendlyDbError } from "@/lib/friendlyError";
 import type { Weekday } from "@/types/models";
@@ -25,9 +26,17 @@ export async function addEmployee(formData: FormData) {
   const hours = Number(formData.get("contracted_hours_per_week"));
   const startDate = String(formData.get("employment_start_date") ?? "");
   const workingDays = ALL_WEEKDAYS.filter((d) => formData.get(`wd_${d}`) === "on");
+  // Required, same as contracted hours — otherwise a form-added employee has no
+  // leave allowance until someone notices (Phase 6 finding). FTE annual hours,
+  // pro-rated at read time.
+  const entitlementRaw = formData.get("annual_leave_entitlement_hours");
+  const entitlementHours = Number(entitlementRaw);
 
   if (!name || !email || !password || !startDate || workingDays.length === 0 || !(hours >= 0)) {
     redirect("/team?error=" + encodeURIComponent("All fields are required (pick at least one working day)."));
+  }
+  if (entitlementRaw === null || String(entitlementRaw).trim() === "" || !(entitlementHours >= 0)) {
+    redirect("/team?error=" + encodeURIComponent("Enter the annual leave entitlement (hours, 0 or more)."));
   }
 
   if (!actor.org_id) {
@@ -78,6 +87,18 @@ export async function addEmployee(formData: FormData) {
     working_days: workingDays,
   });
 
+  // Leave entitlement (same model as the CSV import). Roll back the whole hire
+  // if it fails, so we never leave a form-added employee with no allowance.
+  const { error: entErr } = await insertLeaveEntitlement(admin, newId, startDate, entitlementHours);
+  if (entErr) {
+    await admin.from("employee").delete().eq("id", newId); // cascades the schedule
+    await admin.auth.admin.deleteUser(newId);
+    redirect(
+      "/team?error=" +
+        encodeURIComponent(friendlyDbError(entErr, "Couldn't set the leave entitlement. Please try again.")),
+    );
+  }
+
   revalidatePath("/team");
   redirect("/team?ok=" + encodeURIComponent("Employee added."));
 }
@@ -99,16 +120,16 @@ export async function updateSchedule(formData: FormData) {
     redirect(`/team/${employeeId}?error=` + encodeURIComponent("Check the schedule fields."));
   }
 
-  // rota_anchor_saturday is retired after the config-driven rota cutover (spec
-  // §7): rota is now group membership, managed by an admin under /admin/rota.
-  // New schedule rows carry a null anchor.
+  // Rota is group membership now (config-driven cutover, spec §7), managed by an
+  // admin under /admin/rota — not a per-schedule anchor. The legacy
+  // rota_anchor_saturday column is vestigial (see docs/ROTA-CUTOVER.md); we no
+  // longer write it, so it defaults to null.
   const { error } = await supabase.from("employee_schedule").upsert(
     {
       employee_id: employeeId,
       effective_from: effectiveFrom,
       contracted_hours_per_week: hours,
       working_days: workingDays,
-      rota_anchor_saturday: null,
     },
     { onConflict: "employee_id,effective_from" },
   );

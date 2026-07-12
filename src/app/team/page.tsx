@@ -149,6 +149,7 @@ export default async function TeamPage({
               <Field label="Temporary password"><input name="password" type="text" required className={control} /></Field>
               <Field label="Start date"><input name="employment_start_date" type="date" required className={control} /></Field>
               <Field label="Contracted hours/week"><input name="contracted_hours_per_week" type="number" step="0.1" min="0" defaultValue="37" required className={control} /></Field>
+              <Field label="Annual leave (hours)" hint="FTE — pro-rated automatically"><input name="annual_leave_entitlement_hours" type="number" step="0.1" min="0" required className={control} /></Field>
             </div>
             <fieldset>
               <legend className="text-sm font-medium">Working days</legend>

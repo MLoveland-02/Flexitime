@@ -5,7 +5,6 @@ export interface DomainSchedule {
   effective_from: string; // 'YYYY-MM-DD'
   contracted_hours_per_week: number;
   working_days: Weekday[];
-  rota_anchor_saturday: string | null;
 }
 
 /** Worked minutes + holiday flag for a single day. */

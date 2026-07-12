@@ -18,10 +18,20 @@ function back(msg: string, ok = true) {
 
 /** Reassign an employee to a different manager (company-wide). Audited. */
 export async function reassignManager(formData: FormData) {
-  const { userId } = await requireRole("admin");
+  const { userId, employee: actor } = await requireRole("admin");
   const supabase = await createSupabaseServerClient();
   const employeeId = String(formData.get("employee_id") ?? "");
   const managerId = String(formData.get("manager_id") ?? "") || null;
+
+  // F4: a manager must belong to the same org as the employee. Reject a
+  // cross-org manager with a friendly error (also enforced by the 0009 trigger).
+  if (managerId) {
+    const { data: mgr } = await supabase
+      .from("employee").select("org_id").eq("id", managerId).maybeSingle();
+    if (!mgr || mgr.org_id !== actor.org_id) {
+      back("That manager isn't in your organisation.", false);
+    }
+  }
 
   const { data: before } = await supabase.from("employee").select("manager_id").eq("id", employeeId).single();
   const { error } = await supabase.from("employee").update({ manager_id: managerId }).eq("id", employeeId);
@@ -114,6 +124,15 @@ export async function addEmployeeAdmin(formData: FormData) {
       "This employee can't be linked to an organisation. Pick a manager who belongs to one, or contact your administrator.",
       false,
     );
+  }
+
+  // F4: the chosen manager must be in the same org as the new employee (the
+  // 0009 trigger enforces this too — this gives a friendly error first).
+  if (managerId) {
+    const { data: mgr } = await admin.from("employee").select("org_id").eq("id", managerId).maybeSingle();
+    if (!mgr || mgr.org_id !== orgId) {
+      back("The chosen manager isn't in this organisation.", false);
+    }
   }
 
   const { data: created, error: authErr } = await admin.auth.admin.createUser({

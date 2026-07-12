@@ -1,10 +1,10 @@
 // ============================================================================
 // Rota engine — CONFIG-DRIVEN and pattern-agnostic (spec §7 generalisation).
 //
-// Unlike rotaPattern.ts (which hardcodes the DMBC 5-week weekend rota), this
-// engine knows NO pattern specifics. It takes a RotaPatternConfig — a cycle
-// length/unit, an anchor date, position→group slots, and day-offset effects —
-// and answers two questions purely from date arithmetic:
+// This engine knows NO pattern specifics (it replaced the hardcoded DMBC 5-week
+// weekend rota — see docs/ROTA-CUTOVER.md). It takes a RotaPatternConfig — a
+// cycle length/unit, an anchor date, position→group slots, and day-offset
+// effects — and answers two questions purely from date arithmetic:
 //
 //   * whose turn is it?   (cyclePosition / activeGroupId)
 //   * what does an employee's day look like under the pattern?  (resolveRota)
@@ -48,8 +48,7 @@ export interface RotaResolution {
   kind: string;
   /**
    * Contracted target (minutes) the pattern imposes this day, or null when it
-   * imposes nothing and the standard weekday logic should apply. Mirrors the
-   * RotaAdjustment.contractedMinutes contract in rotaPattern.ts.
+   * imposes nothing and the standard weekday logic should apply.
    */
   contractedMinutes: number | null;
   /** True when the employee's own group is the on-duty group this period. */

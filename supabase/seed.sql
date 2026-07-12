@@ -73,8 +73,9 @@ on conflict (employee_id, effective_from) do nothing;
 -- Placeholder privacy notice (v1). Replace `content` with the employer's
 -- legally-reviewed text before go-live (Phase 7). Kept versioned so the live
 -- version at any date is provable (spec Section 2.1 / 4).
-insert into privacy_notice_version (version_number, content, effective_from)
+insert into privacy_notice_version (org_id, version_number, content, effective_from)
 values (
+  (select id from organization order by created_at asc, name asc limit 1),
   1,
   '# Staff Privacy Notice (PLACEHOLDER — NOT YET APPROVED)
 
@@ -85,4 +86,4 @@ the 6-year retention period, who has access (including the software provider as
 data processor), and how to make a subject access request.',
   now()
 )
-on conflict (version_number) do nothing;
+on conflict (org_id, version_number) do nothing;

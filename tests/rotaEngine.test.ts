@@ -5,13 +5,14 @@ import {
   activeGroupId,
   resolveRota,
 } from "@/domain/rota/rotaEngine";
-import { getRotaAdjustment } from "@/domain/rota/rotaPattern";
-import { eachDay } from "@/lib/time/london";
 
 // The DMBC 5-week weekend rota expressed as engine config — a literal encoding
-// of what migration 0004 seeds. Anchor '2026-07-11' is the same known rota
-// Saturday used by rotaPattern.ts's tests, so its group (slot 0, "A") is the
-// equivalent of an employee whose rota_anchor_saturday is that date.
+// of what migration 0004 seeds. Anchor '2026-07-11' is a known rota Saturday, so
+// group A (slot 0) is the on-duty group for the period starting that day.
+//
+// This used to be validated by day-by-day equivalence against the now-deleted
+// legacy getRotaAdjustment(); that proof is preserved in docs/ROTA-CUTOVER.md.
+// These are standalone unit tests of the engine's expected values.
 const GROUPS = ["A", "B", "C", "D", "E"];
 const CONFIG = buildRotaPatternConfig(
   { cycle_length: 5, cycle_unit: "week", cycle_anchor_date: "2026-07-11" },
@@ -23,7 +24,6 @@ const CONFIG = buildRotaPatternConfig(
   ],
 );
 
-const ANCHOR = "2026-07-11";
 const DAILY = 444; // full-timer standard day; half = 222
 
 describe("rotaEngine — whose turn", () => {
@@ -47,26 +47,52 @@ describe("rotaEngine — whose turn", () => {
   });
 });
 
-describe("rotaEngine — equivalence with the hardcoded weekend rota", () => {
-  // Group A ≡ an employee anchored on 2026-07-11. Across a full ±2 cycle window
-  // the engine must reproduce getRotaAdjustment exactly for that employee.
-  it("matches getRotaAdjustment for every day of a ±2-cycle window", () => {
-    for (const dateKey of eachDay("2026-05-01", "2026-09-30")) {
-      const engine = resolveRota(CONFIG, "A", dateKey, DAILY);
-      const legacy = getRotaAdjustment(ANCHOR, dateKey, DAILY);
-      expect({ kind: engine.kind, contractedMinutes: engine.contractedMinutes }).toEqual({
-        kind: legacy.kind,
-        contractedMinutes: legacy.contractedMinutes,
-      });
-    }
-  });
-
+describe("rotaEngine — resolveRota (DMBC weekend rota)", () => {
   it("returns standard for an unenrolled (null-group) employee", () => {
-    expect(resolveRota(CONFIG, null, ANCHOR, DAILY)).toEqual({
+    expect(resolveRota(CONFIG, null, "2026-07-11", DAILY)).toEqual({
       kind: "standard",
       contractedMinutes: null,
       isEmployeeActive: false,
     });
+  });
+
+  it("flags the on-duty group's Saturday and Sunday as half-days", () => {
+    expect(resolveRota(CONFIG, "A", "2026-07-11", DAILY)).toMatchObject({
+      kind: "rota_saturday",
+      contractedMinutes: 222,
+      isEmployeeActive: true,
+    });
+    expect(resolveRota(CONFIG, "A", "2026-07-12", DAILY)).toMatchObject({
+      kind: "rota_sunday",
+      contractedMinutes: 222,
+    });
+  });
+
+  it("flags the compensating Tuesday (offset 3) as a 0-minute day", () => {
+    expect(resolveRota(CONFIG, "A", "2026-07-14", DAILY)).toMatchObject({
+      kind: "comp_tuesday",
+      contractedMinutes: 0,
+      isEmployeeActive: true,
+    });
+  });
+
+  it("repeats every 5-week cycle forwards and backwards", () => {
+    // +5 weeks (35 days): group A is on duty again.
+    expect(resolveRota(CONFIG, "A", "2026-08-15", DAILY).kind).toBe("rota_saturday");
+    expect(resolveRota(CONFIG, "A", "2026-08-18", DAILY).kind).toBe("comp_tuesday");
+    // -5 weeks (before the anchor).
+    expect(resolveRota(CONFIG, "A", "2026-06-06", DAILY).kind).toBe("rota_saturday");
+    expect(resolveRota(CONFIG, "A", "2026-06-09", DAILY).kind).toBe("comp_tuesday");
+    // +10 weeks (70 days out) still lands on A's Saturday.
+    expect(resolveRota(CONFIG, "A", "2026-09-19", DAILY).kind).toBe("rota_saturday");
+  });
+
+  it("does not flag off-cycle Saturdays/Tuesdays for a group", () => {
+    // A week later it is group B's turn, so group A sees standard days.
+    expect(resolveRota(CONFIG, "A", "2026-07-18", DAILY).kind).toBe("standard"); // Sat +7
+    expect(resolveRota(CONFIG, "A", "2026-07-21", DAILY).kind).toBe("standard"); // Tue +7
+    expect(resolveRota(CONFIG, "A", "2026-07-15", DAILY).kind).toBe("standard"); // Wed
+    expect(resolveRota(CONFIG, "A", "2026-09-26", DAILY).kind).toBe("standard"); // Sat +77, off-cycle
   });
 
   it("only overrides the employee whose group is on duty", () => {
@@ -79,6 +105,7 @@ describe("rotaEngine — equivalence with the hardcoded weekend rota", () => {
   });
 
   it("scales effect overrides to a part-timer's standard day", () => {
+    // A part-timer with a 360-min standard day gets a 180-min rota half-day.
     expect(resolveRota(CONFIG, "A", "2026-07-11", 360).contractedMinutes).toBe(180);
     expect(resolveRota(CONFIG, "A", "2026-07-14", 360).contractedMinutes).toBe(0);
   });

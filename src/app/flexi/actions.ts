@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth/session";
+import { notify } from "@/lib/data/audit";
 import { londonDateKey } from "@/lib/time/london";
 
 /**
@@ -31,13 +32,16 @@ export async function bookFlexi(formData: FormData) {
     .select("id")
     .single();
 
+  // F9: notifications must go through the service-role notify() helper. Migration
+  // 0003 dropped the client-side notification insert policy (anti-spoofing), so an
+  // anon/RLS insert here was silently denied and the manager was never notified.
   if (employee.manager_id && booking) {
-    await supabase.from("notification").insert({
-      recipient_id: employee.manager_id,
+    await notify({
+      recipientId: employee.manager_id,
       type: "new_booking_pending",
-      related_entity_type: "flexi_booking",
-      related_entity_id: booking.id,
       message: `${employee.name} requested ${hours}h flexi on ${date}.`,
+      relatedEntityType: "flexi_booking",
+      relatedEntityId: booking.id,
     });
   }
 

@@ -11,7 +11,6 @@ const fullTime: DomainSchedule = {
   effective_from: "2026-01-01",
   contracted_hours_per_week: 37,
   working_days: ["mon", "tue", "wed", "thu", "fri"],
-  rota_anchor_saturday: null,
 };
 
 const entry = (

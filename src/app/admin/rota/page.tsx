@@ -59,7 +59,6 @@ export default async function RotaAdminPage({
     .order("name");
   const employees = (empRows ?? []) as Pick<Employee, "id" | "name" | "email">[];
 
-  const groupName = (id: string) => groups.find((g) => g.id === id)?.name ?? "—";
   const slotFor = (pos: number) => slots.find((s) => s.position === pos);
 
   return (
